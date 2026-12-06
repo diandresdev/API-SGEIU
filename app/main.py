@@ -10,6 +10,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.db.connection import get_db_cursor
 from app.routers import auth as auth_router
+from app.routers import auth as auth_router
+from app.routers import catalogos as catalogos_router
+from app.routers import incidencias as incidencias_router
+
 
 app = FastAPI(
     title="SIGEIU API - Web Móvil",
@@ -40,3 +44,7 @@ def health_check():
 
 # ... después de crear `app` y configurar CORS:
 app.include_router(auth_router.router)
+
+app.include_router(auth_router.router)
+app.include_router(catalogos_router.router)
+app.include_router(incidencias_router.router)
