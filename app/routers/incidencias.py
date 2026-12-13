@@ -3,6 +3,10 @@ routers/incidencias.py
 Endpoints para creación y seguimiento de incidencias ciudadanas (PWA).
 """
 
+from decimal import Decimal, ROUND_HALF_UP
+import logging
+import sys
+import traceback
 from fastapi import APIRouter, Depends, HTTPException, Path, status
 import pyodbc
 
@@ -16,7 +20,15 @@ from app.schemas.incidencias import (
     IncidenciaTimelineOut,
 )
 
+logger = logging.getLogger("sigeiu.incidencias")
 router = APIRouter(prefix="/api/v1/incidencias", tags=["Incidencias Ciudadanas"])
+
+
+def _to_decimal_coord(value: float | None) -> Decimal | None:
+    """Normaliza coordenadas GPS a DECIMAL(10,7) para enlace seguro en pyodbc/SQL Server."""
+    if value is None:
+        return None
+    return Decimal(str(value)).quantize(Decimal("0.0000001"), rounding=ROUND_HALF_UP)
 
 
 @router.post(
@@ -33,10 +45,17 @@ def crear_incidencia_ciudadana(
     el procedimiento almacenado dbo.SP_CREAR_INCIDENCIA_WEB.
     """
     id_ciudadano = int(ciudadano["id_ciudadano"])
+    titulo = payload.titulo.strip()
+    descripcion = payload.descripcion.strip()
+    ubicacion = payload.ubicacion.strip()
+    referencia = payload.referencia.strip() if payload.referencia and payload.referencia.strip() else None
+    latitud = _to_decimal_coord(payload.latitud)
+    longitud = _to_decimal_coord(payload.longitud)
 
     try:
         with get_db_cursor(autocommit=False) as (_, cur):
             sql_sp = """
+                SET NOCOUNT ON;
                 DECLARE @o_id_incidencia INT;
                 DECLARE @o_codigo VARCHAR(30);
 
@@ -58,29 +77,62 @@ def crear_incidencia_ciudadana(
                 sql_sp,
                 (
                     id_ciudadano,
-                    payload.titulo.strip(),
-                    payload.descripcion.strip(),
-                    payload.ubicacion.strip(),
-                    payload.referencia.strip() if payload.referencia else None,
+                    titulo,
+                    descripcion,
+                    ubicacion,
+                    referencia,
                     payload.id_categoria,
-                    payload.latitud,
-                    payload.longitud,
+                    latitud,
+                    longitud,
                 ),
             )
+            while cur.description is None and cur.nextset():
+                pass
             resultado = cur.fetchone()
-    except pyodbc.DatabaseError as exc:
+    except pyodbc.Error as exc:
         mensaje_sql = str(exc)
         if "Categoría inválida o inactiva" in mensaje_sql:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="La categoría seleccionada no existe o se encuentra inactiva.",
             )
+        logger.exception(
+            "Error SQL al crear incidencia (id_ciudadano=%s, id_categoria=%s, lat=%s, lng=%s, lens=(%s,%s,%s,%s)): %s",
+            id_ciudadano,
+            payload.id_categoria,
+            latitud,
+            longitud,
+            len(titulo),
+            len(descripcion),
+            len(ubicacion),
+            len(referencia) if referencia else 0,
+            mensaje_sql,
+        )
+        traceback.print_exc(file=sys.stderr)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="No se pudo registrar la incidencia en la base de datos.",
+        )
+    except Exception as exc:
+        logger.exception(
+            "Error inesperado al crear incidencia (id_ciudadano=%s, id_categoria=%s): %s",
+            id_ciudadano,
+            payload.id_categoria,
+            exc,
+        )
+        traceback.print_exc(file=sys.stderr)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="No se pudo registrar la incidencia en la base de datos.",
         )
 
     if not resultado or resultado.id_incidencia is None:
+        logger.error(
+            "SP_CREAR_INCIDENCIA_WEB no devolvió id_incidencia (id_ciudadano=%s, id_categoria=%s, resultado=%r)",
+            id_ciudadano,
+            payload.id_categoria,
+            resultado,
+        )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="No se obtuvo confirmación del registro de la incidencia.",
@@ -89,7 +141,7 @@ def crear_incidencia_ciudadana(
     return IncidenciaCreadaOut(
         id_incidencia=int(resultado.id_incidencia),
         codigo=str(resultado.codigo),
-        titulo=payload.titulo.strip(),
+        titulo=titulo,
         estado="Pendiente",
         prioridad="Media",
         origen="Web",

@@ -113,13 +113,23 @@ Documentación técnica de referencia para el backend ciudadano `API-SIGEIU`, al
   - `GET /health` → `200 OK` (`{"status": "ok", "db": "connected"}`).
   - `GET /uploads/evidencias/498/d233dd6c92c44d25bf707da25c901921.png` → `200 OK` (`image/png`).
   - Preflight `OPTIONS` CORS con `Origin: http://localhost:5173` → `200 OK`.
+- **Endurecimiento para producción (Render + SQL Server en nube):**
+  - `app/routers/incidencias.py`: normalización de `latitud`/`longitud` a `Decimal` de 7 decimales (`DECIMAL(10,7)`), `SET NOCOUNT ON` + barrido `cur.nextset()` antes de leer `@o_id_incidencia` / `@o_codigo`, y logging detallado (`logger.exception` + `traceback.print_exc`) ante `pyodbc.Error` o excepciones inesperadas.
+  - `app/routers/evidencias.py`: logging detallado (`logger.exception` + `traceback.print_exc`) en errores SQL/archivo al guardar en `UPLOADS_DIR`.
+  - `app/core/config.py`: `load_dotenv(BASE_DIR / ".env")` explícito para carga consistente en local.
+  - `app/main.py`: `logging.basicConfig` hacia `stderr` para garantizar visibilidad de trazas en Render.
+  - Probado `dbo.SP_CREAR_INCIDENCIA_WEB` con coordenadas fuera de Lima Cercado (`-11.958027, -76.997235` — Canto Grande / SJL) y alta precisión GPS sin restricción espacial en el SP.
 
 ---
 
 ## 6. Estado Final y Despliegue en Render (Listo al 100%)
 
 El código, dependencias y `Dockerfile` de `API-SIGEIU` quedan listos para despliegue directo en **Render** (Environment: **Docker**):
-1. Proveer SQL Server / Azure SQL Database accesible desde internet con el esquema `IncidenciasMunicipalesDB` y `dbo.SP_CREAR_INCIDENCIA_WEB`.
+1. Proveer SQL Server / Azure SQL / MonsterASP.NET (`db87582`) accesible desde internet con el esquema completo de `IncidenciasMunicipalesDB`:
+   - Procedimiento `dbo.SP_CREAR_INCIDENCIA_WEB` y secuencia `dbo.SEQ_SIGEIU_CODIGO_INCIDENCIA`.
+   - Registros base `'Pendiente'` en `dbo.ESTADOS` y `'Media'` en `dbo.PRIORIDADES`.
+   - Columnas web (`referencia`, `id_ciudadano`, `origen` en `INCIDENCIAS`; `id_ciudadano`, `tipo_cambio`, `detalle` en `HISTORIAL_INCIDENCIAS`; `id_ciudadano` en `EVIDENCIAS`) y nulabilidad (`NULL`) en `INCIDENCIAS.id_usuario_registro`, `HISTORIAL_INCIDENCIAS.id_usuario` y `EVIDENCIAS.id_usuario`.
+   - Permisos `EXECUTE` sobre `dbo.SP_CREAR_INCIDENCIA_WEB` y `UPDATE` sobre `dbo.SEQ_SIGEIU_CODIGO_INCIDENCIA` para el usuario SQL de conexión.
 2. Crear un **Web Service** en Render conectado al repositorio `API-SIGEIU` con runtime **Docker** (detectará `Dockerfile` automáticamente).
 3. Adjuntar un **Persistent Disk** (ej. mount path `/var/data/uploads`) y definir `UPLOADS_DIR=/var/data/uploads` para conservar las imágenes de evidencias entre reinicios/redeploys.
 4. Configurar en Render las variables de entorno de BD, `APP_ENV=production`, `JWT_SECRET_KEY` seguro y `CORS_ORIGINS=https://<tu-app>.vercel.app`.

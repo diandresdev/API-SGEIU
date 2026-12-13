@@ -3,7 +3,10 @@ routers/evidencias.py
 Endpoints para subir y consultar evidencias fotográficas de incidencias ciudadanas.
 """
 
+import logging
 from pathlib import Path as FilePath
+import sys
+import traceback
 import uuid
 import pyodbc
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, UploadFile, status
@@ -13,6 +16,7 @@ from app.core.deps import get_ciudadano_actual
 from app.db.connection import get_db_cursor
 from app.schemas.evidencias import EvidenciaOut, EvidenciaSubidaOut
 
+logger = logging.getLogger("sigeiu.evidencias")
 router = APIRouter(prefix="/api/v1/incidencias", tags=["Evidencias Ciudadanas"])
 
 MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
@@ -125,14 +129,29 @@ async def subir_evidencia_incidencia(
                 ),
             )
             fila = cur.fetchone()
-    except pyodbc.DatabaseError:
+    except pyodbc.Error as exc:
+        logger.exception(
+            "Error SQL al registrar evidencia (id_incidencia=%s, id_ciudadano=%s, ruta=%s): %s",
+            id_incidencia,
+            id_ciudadano,
+            ruta_fisica,
+            exc,
+        )
+        traceback.print_exc(file=sys.stderr)
         if ruta_fisica.exists():
             ruta_fisica.unlink(missing_ok=True)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="No se pudo registrar la evidencia en la base de datos.",
         )
-    except Exception:
+    except Exception as exc:
+        logger.exception(
+            "Error inesperado al guardar evidencia (id_incidencia=%s, ruta=%s): %s",
+            id_incidencia,
+            ruta_fisica,
+            exc,
+        )
+        traceback.print_exc(file=sys.stderr)
         if ruta_fisica.exists():
             ruta_fisica.unlink(missing_ok=True)
         raise

@@ -8,10 +8,10 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-# Carga variables desde un archivo .env si existe en el entorno local
-load_dotenv()
-
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
+
+# Carga variables desde API-SIGEIU/.env si existe en el entorno local
+load_dotenv(BASE_DIR / ".env")
 
 
 def _to_bool(value: str | None, default: bool = False) -> bool:

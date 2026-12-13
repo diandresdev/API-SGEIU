@@ -5,6 +5,7 @@ Configura la aplicación FastAPI, middlewares (como CORS), archivos estáticos y
 """
 
 import logging
+import sys
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
@@ -15,6 +16,13 @@ from app.routers import auth as auth_router
 from app.routers import catalogos as catalogos_router
 from app.routers import evidencias as evidencias_router
 from app.routers import incidencias as incidencias_router
+
+if not logging.getLogger().handlers:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+        stream=sys.stderr,
+    )
 
 logger = logging.getLogger("sigeiu.api")
 
