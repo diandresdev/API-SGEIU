@@ -13,7 +13,10 @@ from app.routers import auth as auth_router
 from app.routers import auth as auth_router
 from app.routers import catalogos as catalogos_router
 from app.routers import incidencias as incidencias_router
-
+from app.routers import auth as auth_router
+from app.routers import catalogos as catalogos_router
+from app.routers import incidencias as incidencias_router
+from app.routers import evidencias as evidencias_router
 
 app = FastAPI(
     title="SIGEIU API - Web Móvil",
@@ -48,3 +51,7 @@ app.include_router(auth_router.router)
 app.include_router(auth_router.router)
 app.include_router(catalogos_router.router)
 app.include_router(incidencias_router.router)
+app.include_router(auth_router.router)
+app.include_router(catalogos_router.router)
+app.include_router(incidencias_router.router)
+app.include_router(evidencias_router.router)
