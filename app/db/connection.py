@@ -27,6 +27,9 @@ def _build_conn_str() -> str:
         partes.append(f"UID={settings.DB_USER}")
         partes.append(f"PWD={settings.DB_PASSWORD}")
  
+    if settings.DB_ENCRYPT:
+        partes.append(f"Encrypt={settings.DB_ENCRYPT}")
+
     cert = "yes" if settings.DB_TRUST_SERVER_CERTIFICATE else "no"
     partes.append(f"TrustServerCertificate={cert}")
     return ";".join(partes) + ";"

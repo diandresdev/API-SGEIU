@@ -1,22 +1,28 @@
 """
 main.py
 Punto de entrada principal de la API REST de SIGEIU (Web Móvil).
-Configura la aplicación FastAPI, middlewares (como CORS) y rutas base.
+Configura la aplicación FastAPI, middlewares (como CORS), archivos estáticos y rutas base.
 """
 
+import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 from app.core.config import settings
 from app.db.connection import get_db_cursor
 from app.routers import auth as auth_router
-from app.routers import auth as auth_router
 from app.routers import catalogos as catalogos_router
-from app.routers import incidencias as incidencias_router
-from app.routers import auth as auth_router
-from app.routers import catalogos as catalogos_router
-from app.routers import incidencias as incidencias_router
 from app.routers import evidencias as evidencias_router
+from app.routers import incidencias as incidencias_router
+
+logger = logging.getLogger("sigeiu.api")
+
+if settings.APP_ENV == "production":
+    if settings.JWT_SECRET_KEY == "cambia-esta-clave-en-produccion":
+        logger.warning("JWT_SECRET_KEY usa el valor por defecto en producción; define un secreto seguro.")
+    if not settings.CORS_ORIGINS or settings.CORS_ORIGINS == ["*"]:
+        logger.warning("CORS_ORIGINS está abierto ('*') en producción; configura el origen exacto de Vercel.")
 
 app = FastAPI(
     title="SIGEIU API - Web Móvil",
@@ -27,11 +33,15 @@ app = FastAPI(
 # Permite que la PWA (hospedada en otro origen/puerto) realice peticiones a esta API
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS if settings.CORS_ORIGINS != ["*"] else ["*"],
+    allow_origins=settings.CORS_ORIGINS if settings.CORS_ORIGINS else ["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Directorio físico de evidencias (por defecto API-SIGEIU/uploads o UPLOADS_DIR en Render)
+settings.UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=str(settings.UPLOADS_DIR)), name="uploads")
 
 
 @app.get("/health", tags=["Sistema"])
@@ -45,12 +55,7 @@ def health_check():
         cur.fetchone()
     return {"status": "ok", "db": "connected"}
 
-# ... después de crear `app` y configurar CORS:
-app.include_router(auth_router.router)
 
-app.include_router(auth_router.router)
-app.include_router(catalogos_router.router)
-app.include_router(incidencias_router.router)
 app.include_router(auth_router.router)
 app.include_router(catalogos_router.router)
 app.include_router(incidencias_router.router)

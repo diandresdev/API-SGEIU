@@ -1,0 +1,15 @@
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.env.*
+!.env.example
+.git/
+.gitignore
+.vscode/
+.idea/
+uploads/
+DOCUMENTACION_Y_BITACORA_API.md
+README.md

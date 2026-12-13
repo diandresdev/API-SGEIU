@@ -8,13 +8,13 @@ import uuid
 import pyodbc
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, UploadFile, status
 
+from app.core.config import settings
 from app.core.deps import get_ciudadano_actual
 from app.db.connection import get_db_cursor
 from app.schemas.evidencias import EvidenciaOut, EvidenciaSubidaOut
 
 router = APIRouter(prefix="/api/v1/incidencias", tags=["Evidencias Ciudadanas"])
 
-BASE_UPLOAD_DIR = FilePath("uploads") / "evidencias"
 MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024  # 5 MB
 
 TIPOS_PERMITIDOS: dict[str, str] = {
@@ -82,13 +82,13 @@ async def subir_evidencia_incidencia(
 
     extension = TIPOS_PERMITIDOS[content_type]
     nombre_seguro = f"{uuid.uuid4().hex}{extension}"
-    carpeta_incidencia = BASE_UPLOAD_DIR / str(id_incidencia)
+    carpeta_incidencia = settings.UPLOADS_DIR / "evidencias" / str(id_incidencia)
     carpeta_incidencia.mkdir(parents=True, exist_ok=True)
     ruta_fisica = carpeta_incidencia / nombre_seguro
 
     try:
         ruta_fisica.write_bytes(contenido)
-        ruta_relativa = ruta_fisica.as_posix()
+        ruta_relativa = f"uploads/evidencias/{id_incidencia}/{nombre_seguro}"
         nombre_original = FilePath(archivo.filename or nombre_seguro).name[:200]
         desc_limpia = descripcion.strip() if descripcion and descripcion.strip() else None
 
